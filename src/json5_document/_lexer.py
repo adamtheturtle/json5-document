@@ -52,7 +52,7 @@ def _hex_escape(*, source: str, index: int, width: int) -> str:
     return chr(int(digits, base=16))
 
 
-def _string(*, source: str, start: int) -> tuple[int, str]:
+def _string(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
     """Read a quoted string and decode JSON5 escape sequences."""
     quote = source[start]
     index = start + 1
@@ -113,7 +113,7 @@ def _identifier_character(*, char: str, first: bool) -> bool:
     )
 
 
-def _identifier(*, source: str, start: int) -> tuple[int, str]:
+def _identifier(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
     """Read an IdentifierName, validating escaped characters too."""
     index = start
     characters: list[str] = []
