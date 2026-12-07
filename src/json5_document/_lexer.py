@@ -53,7 +53,7 @@ def _hex_escape(*, source: str, index: int, width: int) -> str:
     return chr(int(digits, base=16))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _DecodedText:
     """A decoded lexical item and where scanning should resume."""
 
