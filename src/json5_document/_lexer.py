@@ -4,6 +4,7 @@ import math
 import re
 import unicodedata
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 from json5_document._model import (
     ErrorKind,
@@ -52,7 +53,15 @@ def _hex_escape(*, source: str, index: int, width: int) -> str:
     return chr(int(digits, base=16))
 
 
-def _string(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
+@dataclass(frozen=True, slots=True)
+class _DecodedText:
+    """A decoded lexical item and where scanning should resume."""
+
+    end: int
+    value: str
+
+
+def _string(*, source: str, start: int) -> _DecodedText:
     """Read a quoted string and decode JSON5 escape sequences."""
     quote = source[start]
     index = start + 1
@@ -63,9 +72,12 @@ def _string(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
         if char == quote:
             decoded = "".join(characters)
             # Combine well-formed surrogate pairs while retaining lone ones.
-            return index, decoded.encode(
-                encoding="utf-16", errors="surrogatepass"
-            ).decode(encoding="utf-16", errors="surrogatepass")
+            return _DecodedText(
+                end=index,
+                value=decoded.encode(
+                    encoding="utf-16", errors="surrogatepass"
+                ).decode(encoding="utf-16", errors="surrogatepass"),
+            )
         if char in "\r\n":
             raise _error(
                 source=source,
@@ -113,7 +125,7 @@ def _identifier_character(*, char: str, first: bool) -> bool:
     )
 
 
-def _identifier(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
+def _identifier(*, source: str, start: int) -> _DecodedText:
     """Read an IdentifierName, validating escaped characters too."""
     index = start
     characters: list[str] = []
@@ -145,7 +157,7 @@ def _identifier(*, source: str, start: int) -> tuple[int, str]:  # noqa: NTR001
         raise _error(
             source=source, position=start, message="Unexpected character"
         )
-    return index, "".join(characters)
+    return _DecodedText(end=index, value="".join(characters))
 
 
 def _number_value(*, source: str, start: int, raw: str) -> int | float:
@@ -234,7 +246,9 @@ def tokenize(*, source: str) -> Iterator[Token]:
             index += 1
         elif char in "\"'":
             kind = TokenKind.STRING
-            index, value = _string(source=source, start=start)
+            decoded = _string(source=source, start=start)
+            index = decoded.end
+            value = decoded.value
         elif char in "+-.0123456789":
             kind = TokenKind.NUMBER
             match = _NUMBER.match(string=source, pos=index)
@@ -248,7 +262,9 @@ def tokenize(*, source: str) -> Iterator[Token]:
             )
         else:
             kind = TokenKind.IDENTIFIER
-            index, value = _identifier(source=source, start=start)
+            decoded = _identifier(source=source, start=start)
+            index = decoded.end
+            value = decoded.value
         yield Token(
             kind=kind,
             text=source[start:index],
