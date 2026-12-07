@@ -3,6 +3,7 @@
 project = "json5-document"
 author = "Adam Dangoor"
 extensions = [
+    "sphinx.ext.coverage",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.intersphinx",
@@ -20,3 +21,5 @@ autodoc_type_aliases = {
     "Scalar": "json5_document.types.Scalar",
 }
 intersphinx_mapping = {"python": ("https://docs.python.org/3", None)}
+
+coverage_modules = ["json5_document"]
