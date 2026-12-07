@@ -134,7 +134,7 @@ class JSON5DecodeError(json.JSONDecodeError):
 
 
 def _restore_error(
-    message: str, source: str, position: int, reason: ErrorKind
+    message: str, source: str, position: int, reason: ErrorKind, /
 ) -> JSON5DecodeError:
     """Restore a serialized exception through its keyword argument API."""
     return JSON5DecodeError(
