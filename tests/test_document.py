@@ -24,7 +24,7 @@ from json5_document import (
 @pytest.mark.parametrize(
     argnames="ending", argvalues=["\n", "\r", "\r\n", "\u2028", "\u2029"]
 )
-def test_comment_terminators(ending: str) -> None:
+def test_comment_terminators(*, ending: str) -> None:
     """A following value cannot be swallowed into a line comment."""
     source = "// heading" + ending + "[1, // note" + ending + "2\n]"
     document = parse(source=source)
@@ -40,7 +40,7 @@ def test_comment_terminators(ending: str) -> None:
     argnames="space",
     argvalues=["\u1680", "\u2000", "\u2003", "\u202f", "\u205f", "\u3000"],
 )
-def test_unicode_whitespace(space: str) -> None:
+def test_unicode_whitespace(*, space: str) -> None:
     """All Unicode Space Separator characters are legal whitespace."""
     assert loads(source="[1," + space + "2]") == [1, 2]
 
@@ -70,7 +70,7 @@ def test_source_spans_and_comments() -> None:
     argnames="source",
     argvalues=["-0", "-0.0", "-0e10", "-.0", "-0x0", "-0X00"],
 )
-def test_negative_zero(source: str) -> None:
+def test_negative_zero(*, source: str) -> None:
     """Negative zero retains its sign regardless of numeric spelling."""
     value = loads(source=source)
     assert isinstance(value, float)
@@ -88,13 +88,13 @@ def test_negative_zero(source: str) -> None:
         ("0e9999", 0.0),
     ],
 )
-def test_numbers(source: str, expected: Value) -> None:
+def test_numbers(*, source: str, expected: Value) -> None:
     """JSON5 hexadecimal and decimal spellings decode accurately."""
     assert loads(source=source) == expected
 
 
 @pytest.mark.parametrize(argnames="source", argvalues=["NaN", "+NaN", "-NaN"])
-def test_nan(source: str) -> None:
+def test_nan(*, source: str) -> None:
     """All explicitly signed NaN spellings are accepted."""
     value = loads(source=source)
     assert isinstance(value, float)
@@ -109,7 +109,7 @@ def test_nan(source: str) -> None:
         ("-Infinity", -math.inf),
     ],
 )
-def test_infinity(source: str, expected: float) -> None:
+def test_infinity(*, source: str, expected: float) -> None:
     """Only explicit infinity may yield infinite numeric values."""
     assert loads(source=source) == expected
 
@@ -117,7 +117,7 @@ def test_infinity(source: str, expected: float) -> None:
 @pytest.mark.parametrize(
     argnames="source", argvalues=["1e400", "-1e400", "1e-4000"]
 )
-def test_float_range(source: str) -> None:
+def test_float_range(*, source: str) -> None:
     """Finite literals cannot silently overflow or underflow."""
     with pytest.raises(expected_exception=JSON5DecodeError) as caught:
         _ = loads(source=source)
@@ -133,7 +133,7 @@ def test_float_range(source: str) -> None:
         "{nested:{a:1,a:2}}",
     ],
 )
-def test_duplicate_keys(source: str) -> None:
+def test_duplicate_keys(*, source: str) -> None:
     """Equivalent decoded keys are rejected before data is overwritten."""
     with pytest.raises(expected_exception=JSON5DecodeError) as caught:
         _ = loads(source=source)
@@ -141,7 +141,7 @@ def test_duplicate_keys(source: str) -> None:
 
 
 @pytest.mark.parametrize(argnames="quote", argvalues=['"', "'"])
-def test_raw_unicode_string_separators(quote: str) -> None:
+def test_raw_unicode_string_separators(*, quote: str) -> None:
     """Unicode line and paragraph separators are valid inside strings."""
     assert loads(source=quote + "a\u2028b\u2029c" + quote) == "a\u2028b\u2029c"
 
@@ -149,7 +149,7 @@ def test_raw_unicode_string_separators(quote: str) -> None:
 @pytest.mark.parametrize(
     argnames="ending", argvalues=["\n", "\r", "\r\n", "\u2028", "\u2029"]
 )
-def test_string_continuation(ending: str) -> None:
+def test_string_continuation(*, ending: str) -> None:
     """An escaped line terminator disappears from a string value."""
     assert loads(source='"a\\' + ending + 'b"') == "ab"
 
@@ -222,7 +222,7 @@ def test_identifier_categories() -> None:
         "/* unterminated",
     ],
 )
-def test_malformed_input(source: str) -> None:
+def test_malformed_input(*, source: str) -> None:
     """Invalid syntax raises a structured source error."""
     with pytest.raises(expected_exception=JSON5DecodeError) as caught:
         _ = parse(source=source)
@@ -238,7 +238,7 @@ def test_malformed_input(source: str) -> None:
 @pytest.mark.parametrize(
     argnames="ending", argvalues=["\n", "\r", "\r\n", "\u2028", "\u2029"]
 )
-def test_error_locations(ending: str) -> None:
+def test_error_locations(*, ending: str) -> None:
     """Coordinates reference the unchanged input and every line terminator."""
     source = "/* heading */" + ending + "{a: 1, !}"
     with pytest.raises(expected_exception=JSON5DecodeError) as caught:
@@ -260,7 +260,7 @@ def test_nesting_limit() -> None:
     argvalues=["1" * 5000, "0x" + "f" * 5000],
     ids=["decimal", "hex"],
 )
-def test_integer_digit_limit(source: str) -> None:
+def test_integer_digit_limit(*, source: str) -> None:
     """Interpreter integer limits produce source-bearing typed errors."""
     with pytest.raises(expected_exception=JSON5DecodeError) as caught:
         _ = loads(source=source)
@@ -278,7 +278,7 @@ _JSON_SCALARS = (
 )
 _JSON_VALUES = strategies.recursive(
     base=_JSON_SCALARS,
-    extend=lambda children: (
+    extend=lambda children, /: (
         strategies.lists(elements=children, max_size=5)
         | dictionaries(
             keys=strategies.text(max_size=12), values=children, max_size=5
@@ -289,7 +289,7 @@ _JSON_VALUES = strategies.recursive(
 
 
 @given(value=_JSON_VALUES)
-def test_json_superset(value: Value) -> None:
+def test_json_superset(*, value: Value) -> None:
     """Generated JSON values decode identically through the JSON5 API."""
     source = json.dumps(obj=value)
     actual = loads(source=source)
@@ -327,7 +327,7 @@ def test_exception_copy() -> None:
 
 
 @given(value=_JSON_VALUES)
-def test_comments_and_trailing_commas(value: Value) -> None:
+def test_comments_and_trailing_commas(*, value: Value) -> None:
     """Generated JSON5 extensions preserve values and comment source."""
     tokens = list(tokenize(source=json.dumps(obj=value)))
     spellings: list[str] = []
