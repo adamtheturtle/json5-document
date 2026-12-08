@@ -15,7 +15,7 @@ _CASES = sorted(
 
 
 @pytest.mark.parametrize(argnames="path", argvalues=_CASES, ids=str)
-def test_conformance(path: Path) -> None:
+def test_conformance(*, path: Path) -> None:
     """Accept valid syntax and reject malformed syntax or duplicate
     keys.
     """
