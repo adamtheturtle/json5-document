@@ -28,7 +28,7 @@ class _State(enum.Enum):
     SEPARATOR = enum.auto()
 
 
-@dataclasses.dataclass(frozen=False, kw_only=True)
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class _Frame:
     """A collection currently being assembled."""
 
@@ -37,14 +37,6 @@ class _Frame:
     keys: list[Token]
     commas: list[Token]
     values: dict[str, Value]
-    pending_name: str
-    seen_keys: set[str]
-    pending_key: Token | None
-    state: _State
-
-    def expect(self, *, state: _State) -> None:
-        """Record the next production expected by this frame."""
-        self.state = state
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -70,11 +62,9 @@ class _Parser:
         """Attach a completed node to its parent collection."""
         frame = self.frames[-1]
         frame.children.append(node)
-        if frame.pending_key is not None:
-            frame.keys.append(frame.pending_key)
-            frame.values[frame.pending_name] = node.value
-            frame.pending_key = None
-        frame.expect(state=_State.SEPARATOR)
+        if frame.opening.text == "{":
+            name = str(frame.keys[-1].value)
+            frame.values[name] = node.value
 
     def close(self, *, token: Token) -> Node:
         """Finish the current collection and return its complete tree."""
@@ -93,30 +83,24 @@ class _Parser:
             commas=tuple(frame.commas),
         )
 
-    def advance(self, *, token: Token) -> Node | None:
-        """Consume a token and return any completed node."""
+    def advance(self, *, token: Token, state: _State) -> _State | Node:
+        """Consume a token and return the next state or completed node."""
         frame = self.frames[-1]
         closing = "]" if frame.opening.text == "[" else "}"
-        if frame.state == _State.SEPARATOR:
+        if state == _State.SEPARATOR:
             if token.text == closing:
                 return self.close(token=token)
             if token.text == ",":
                 frame.commas.append(token)
-                frame.expect(
-                    state=_State.ARRAY_VALUE if closing == "]" else _State.KEY
-                )
-                return None
+                return _State.ARRAY_VALUE if closing == "]" else _State.KEY
             raise self.error(
                 token=token,
                 message="Expected comma or closing delimiter",
                 reason=ErrorKind.SYNTAX,
             )
-        if (
-            frame.state in {_State.KEY, _State.ARRAY_VALUE}
-            and token.text == closing
-        ):
+        if state in {_State.KEY, _State.ARRAY_VALUE} and token.text == closing:
             return self.close(token=token)
-        if frame.state == _State.KEY:
+        if state == _State.KEY:
             if token.kind not in {
                 TokenKind.STRING,
                 TokenKind.IDENTIFIER,
@@ -126,29 +110,25 @@ class _Parser:
                     message="Expected an object member name",
                     reason=ErrorKind.SYNTAX,
                 )
-            if token.value in frame.seen_keys:
+            if token.value in frame.values:
                 raise self.error(
                     token=token,
                     message=f"Duplicate key {token.value!r}",
                     reason=ErrorKind.DUPLICATE_KEY,
                 )
-            frame.seen_keys.add(token.value)
-            frame.pending_key = token
-            frame.pending_name = token.value
-            frame.expect(state=_State.COLON)
-            return None
-        if frame.state == _State.COLON:
+            frame.keys.append(token)
+            return _State.COLON
+        if state == _State.COLON:
             if token.text != ":":
                 raise self.error(
                     token=token,
                     message="Expected colon",
                     reason=ErrorKind.SYNTAX,
                 )
-            frame.expect(state=_State.VALUE)
-            return None
+            return _State.VALUE
         return self.read_value(token=token)
 
-    def read_value(self, *, token: Token) -> Node | None:
+    def read_value(self, *, token: Token) -> _State | Node:
         """Read a scalar or open another collection."""
         if token.text in {"[", "{"}:
             if len(self.frames) == _MAX_DEPTH:
@@ -164,15 +144,9 @@ class _Parser:
                     keys=[],
                     commas=[],
                     values={},
-                    pending_name="",
-                    seen_keys=set(),
-                    pending_key=None,
-                    state=_State.ARRAY_VALUE
-                    if token.text == "["
-                    else _State.KEY,
                 )
             )
-            return None
+            return _State.ARRAY_VALUE if token.text == "[" else _State.KEY
         value: Value = token.value
         if token.kind == TokenKind.IDENTIFIER:
             literals: dict[str, Value] = {
@@ -209,6 +183,7 @@ class _Parser:
         token.
         """
         root: Node | None = None
+        state = _State.VALUE
         for token in self.tokens:
             if root is not None:
                 raise self.error(
@@ -216,17 +191,18 @@ class _Parser:
                     message="Unexpected data after the root value",
                     reason=ErrorKind.SYNTAX,
                 )
-            completed = (
-                self.advance(token=token)
+            progress = (
+                self.advance(token=token, state=state)
                 if bool(self.frames)
                 else self.read_value(token=token)
             )
-            if completed is None:
-                continue
-            if bool(self.frames):
-                self.accept(node=completed)
+            if isinstance(progress, _State):
+                state = progress
+            elif bool(self.frames):
+                self.accept(node=progress)
+                state = _State.SEPARATOR
             else:
-                root = completed
+                root = progress
         if root is None:
             message = (
                 "Unterminated collection"
