@@ -2,4 +2,3 @@ include *.py
 include *.toml
 recursive-include tests *.py *.json *.json5 *.js *.txt *.md *.errorSpec *.editorconfig
 recursive-include docs *.rst *.md
-recursive-include styles/snapper *.yml
